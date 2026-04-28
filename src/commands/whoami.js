@@ -14,7 +14,7 @@ export const whoamiCommand = async () => {
   const spinner = createSpinner("Fetching your profile...").start();
 
   try {
-    const response = await api.get("/api/auth/me");
+    const response = await api.get("/auth/me");
     spinner.stop();
 
     const user = response.data;
