@@ -12,9 +12,9 @@
     "dev": "tsx src/index.ts",
     "build": "tsc",
     "start": "node dist/index.js",
-    "lint": "eslint . --ext .ts",
-    "lint:fix": "eslint . --ext .ts --fix",
-    "test": "node --experimental-vm-modules node_modules/.bin/jest --passWithNoTests"
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "test": "node --experimental-vm-modules node_modules/.bin/jest"
   },
 
   "keywords": ["cli", "insighta"],

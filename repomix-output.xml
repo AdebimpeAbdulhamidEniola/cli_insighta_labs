@@ -40,8 +40,12 @@ The content is organized as follows:
 </file_summary>
 
 <directory_structure>
+.github/workflows/ci.yml
 .gitignore
 bin/insighta.js
+eslint.config.mjs
+jest.config.js
+node
 package.json
 README.MD
 src/commands/login.js
@@ -61,6 +65,131 @@ src/lib/pkce.js
 
 <files>
 This section contains the contents of the repository's files.
+
+<file path=".github/workflows/ci.yml">
+name: CI
+
+# TRD requirement: "GitHub Actions that run on PR to main"
+on:
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  # ── Job 1: Lint ─────────────────────────────────────────────────────────────
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run ESLint
+        run: npm run lint
+
+  # ── Job 2: Test ─────────────────────────────────────────────────────────────
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    needs: lint  # only run if lint passes
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run tests
+        run: npm test
+        env:
+          NODE_ENV: test
+          # CLI tests use a fake API URL — no real backend needed
+          API_BASE_URL: http://localhost:3000
+
+  # ── Job 3: Build ─────────────────────────────────────────────────────────────
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    needs: [lint, test]  # only build if lint AND test pass
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build TypeScript
+        run: npm run build
+
+      # ── CLI-specific: verify the binary actually works after build ──
+      # The TRD requires the CLI to be installable globally.
+      # This step installs it globally from the local build and confirms
+      # that `insighta --help` runs without crashing — meaning the binary
+      # entry point, shebang, and package.json `bin` field are all correct.
+      - name: Install CLI globally from local build
+        run: npm install -g .
+
+      - name: Verify binary is available globally
+        run: insighta --help
+
+  # ── Job 4: Cross-platform build ───────────────────────────────────────────
+  # TRD says CLI "must be installable and usable globally" — test on both
+  # major platforms developers actually use
+  build-cross-platform:
+    name: Build (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    needs: [lint, test]
+
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build TypeScript
+        run: npm run build
+
+      - name: Install CLI globally from local build
+        run: npm install -g .
+
+      - name: Verify binary works on ${{ matrix.os }}
+        run: insighta --help
+</file>
 
 <file path=".gitignore">
 node_modules/
@@ -170,39 +299,45 @@ program.parseAsync(process.argv).catch((err) => {
 });
 </file>
 
-<file path="package.json">
-{
-  "name": "insighta-cli",
-  "version": "1.0.0",
-  "description": "CLI tool for Insighta Labs+ platform",
-  "type": "module",
-  "bin": {
-    "insighta": "./bin/insighta.js"
+<file path="eslint.config.mjs">
+import js from '@eslint/js'
+import globals from 'globals'
+
+export default [
+  js.configs.recommended,
+  {
+    files: ['**/*.js'],
+    languageOptions: {
+      globals: {
+        ...globals.node,
+      },
+      ecmaVersion: 'latest',
+      sourceType: 'module',
+    },
+    rules: {
+      'no-console': 'off',
+      'no-unused-vars': ['warn', { argsIgnorePattern: '^_' }],
+    },
+    ignores: ['dist/**', 'node_modules/**'],
   },
-  "scripts": {
-    "lint": "eslint src/ bin/",
-    "test": "node --experimental-vm-modules node_modules/.bin/jest"
-  },
-  "keywords": ["insighta", "cli"],
-  "author": "",
-  "license": "ISC",
-  "dependencies": {
-    "axios": "^1.7.0",
-    "chalk": "^5.3.0",
-    "cli-table3": "^0.6.3",
-    "columnify": "^1.6.0",
-    "commander": "^12.1.0",
-    "dotenv": "^16.4.5",
-    "open": "^10.1.0",
-    "ora": "^8.1.0"
-  },
-  "devDependencies": {
-    "eslint": "^9.0.0"
-  },
-  "engines": {
-    "node": ">=18.0.0"
-  }
+]
+</file>
+
+<file path="jest.config.js">
+export default {
+  // Plain JavaScript — no ts-jest needed
+  testEnvironment: 'node',
+
+  // Look for test files in __tests__ folders or *.test.js files
+  testMatch: ['**/__tests__/**/*.js', '**/*.test.js'],
+
+  // Don't test compiled output
+  modulePathIgnorePatterns: ['dist'],
 }
+</file>
+
+<file path="node">
+
 </file>
 
 <file path="README.MD">
@@ -792,50 +927,6 @@ export const profilesSearchCommand = async (query, options) => {
 };
 </file>
 
-<file path="src/commands/whoami.js">
-import { api } from "../lib/api.js";
-import { requireAuth } from "../lib/auth.js";
-import {
-  createSpinner,
-  printError,
-  printInfo,
-  extractErrorMessage,
-} from "../lib/display.js";
-import chalk from "chalk";
-
-export const whoamiCommand = async () => {
-  await requireAuth();
-
-  const spinner = createSpinner("Fetching your profile...").start();
-
-  try {
-    const response = await api.get("/api/auth/me");
-    spinner.stop();
-
-    const user = response.data;
-
-    console.log();
-    console.log(chalk.bold.cyan("  Logged in as"));
-    console.log(chalk.grey("  " + "─".repeat(36)));
-    printInfo("  Username:", `@${user.username}`);
-    printInfo("  Email:", user.email);
-    printInfo(
-      "  Role:",
-      user.role === "admin"
-        ? chalk.red(user.role)
-        : chalk.blue(user.role)
-    );
-    printInfo("  Status:", user.is_active ? chalk.green("active") : chalk.red("deactivated"));
-    printInfo("  Member since:", new Date(user.created_at).toLocaleDateString());
-    console.log();
-  } catch (err) {
-    spinner.fail("Failed to fetch user info");
-    printError(extractErrorMessage(err));
-    process.exit(1);
-  }
-};
-</file>
-
 <file path="src/config.js">
 // Configuration module
 import dotenv from "dotenv";
@@ -1174,6 +1265,96 @@ const base64URLEncode = (buffer) => {
     .replace(/\+/g, "-")
     .replace(/\//g, "_")
     .replace(/=/g, "");
+};
+</file>
+
+<file path="package.json">
+{
+  "name": "insighta",
+  "version": "1.0.0",
+  "description": "Insighta Labs+ CLI — Profile Intelligence Platform",
+  "main": "dist/index.js",
+
+  "bin": {
+    "insighta": "./dist/index.js"
+  },
+
+  "scripts": {
+    "dev": "tsx src/index.ts",
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "lint": "eslint . --ext .ts",
+    "lint:fix": "eslint . --ext .ts --fix",
+    "test": "node --experimental-vm-modules node_modules/.bin/jest --passWithNoTests"
+  },
+
+  "keywords": ["cli", "insighta"],
+  "author": "",
+  "license": "ISC",
+
+  "dependencies": {
+    "axios": "^1.15.2",
+    "chalk": "^5.3.0",
+    "cli-table3": "^0.6.3",
+    "commander": "^12.0.0",
+    "open": "^10.1.0",
+    "ora": "^8.0.1"
+  },
+
+  "devDependencies": {
+    "@eslint/js": "^9.0.0",
+    "@types/jest": "^29.5.0",
+    "@types/node": "^20.0.0",
+    "jest": "^29.7.0",
+    "ts-jest": "^29.2.0",
+    "tsx": "^4.0.0",
+    "typescript": "^5.0.0",
+    "typescript-eslint": "^8.0.0"
+  }
+}
+</file>
+
+<file path="src/commands/whoami.js">
+import { api } from "../lib/api.js";
+import { requireAuth } from "../lib/auth.js";
+import {
+  createSpinner,
+  printError,
+  printInfo,
+  extractErrorMessage,
+} from "../lib/display.js";
+import chalk from "chalk";
+
+export const whoamiCommand = async () => {
+  await requireAuth();
+
+  const spinner = createSpinner("Fetching your profile...").start();
+
+  try {
+    const response = await api.get("/auth/me");
+    spinner.stop();
+
+    const user = response.data;
+
+    console.log();
+    console.log(chalk.bold.cyan("  Logged in as"));
+    console.log(chalk.grey("  " + "─".repeat(36)));
+    printInfo("  Username:", `@${user.username}`);
+    printInfo("  Email:", user.email);
+    printInfo(
+      "  Role:",
+      user.role === "admin"
+        ? chalk.red(user.role)
+        : chalk.blue(user.role)
+    );
+    printInfo("  Status:", user.is_active ? chalk.green("active") : chalk.red("deactivated"));
+    printInfo("  Member since:", new Date(user.created_at).toLocaleDateString());
+    console.log();
+  } catch (err) {
+    spinner.fail("Failed to fetch user info");
+    printError(extractErrorMessage(err));
+    process.exit(1);
+  }
 };
 </file>
 

@@ -1,8 +1,11 @@
 name: CI
 
-# TRD requirement: "GitHub Actions that run on PR to main"
+# Runs on PRs to main AND direct pushes to main (e.g. hotfixes)
 on:
   pull_request:
+    branches:
+      - main
+  push:
     branches:
       - main
 
@@ -26,7 +29,7 @@ jobs:
         run: npm ci
 
       - name: Run ESLint
-        run: npm run lint
+        run: npm run lint  # uses flat config (eslint.config.mjs); --ext not needed
 
   # ── Job 2: Test ─────────────────────────────────────────────────────────────
   test:
@@ -54,46 +57,14 @@ jobs:
           # CLI tests use a fake API URL — no real backend needed
           API_BASE_URL: http://localhost:3000
 
-  # ── Job 3: Build ─────────────────────────────────────────────────────────────
+  # ── Job 3: Cross-platform build ─────────────────────────────────────────────
+  # Removed standalone ubuntu-only "build" job — this matrix already covers
+  # ubuntu-latest alongside macOS and Windows, so the old job was a duplicate.
+  # TRD says CLI "must be installable and usable globally" — test on all platforms.
   build:
-    name: Build
-    runs-on: ubuntu-latest
-    needs: [lint, test]  # only build if lint AND test pass
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: "npm"
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Build TypeScript
-        run: npm run build
-
-      # ── CLI-specific: verify the binary actually works after build ──
-      # The TRD requires the CLI to be installable globally.
-      # This step installs it globally from the local build and confirms
-      # that `insighta --help` runs without crashing — meaning the binary
-      # entry point, shebang, and package.json `bin` field are all correct.
-      - name: Install CLI globally from local build
-        run: npm install -g .
-
-      - name: Verify binary is available globally
-        run: insighta --help
-
-  # ── Job 4: Cross-platform build ───────────────────────────────────────────
-  # TRD says CLI "must be installable and usable globally" — test on both
-  # major platforms developers actually use
-  build-cross-platform:
     name: Build (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    needs: [lint, test]
+    needs: [lint, test]  # only build if lint AND test pass
 
     strategy:
       matrix:
@@ -115,6 +86,8 @@ jobs:
       - name: Build TypeScript
         run: npm run build
 
+      # Verify the binary entry point, shebang, and package.json `bin` field
+      # are all correct by installing globally and running the CLI.
       - name: Install CLI globally from local build
         run: npm install -g .
 
