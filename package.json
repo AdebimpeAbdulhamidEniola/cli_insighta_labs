@@ -2,12 +2,11 @@
   "name": "insighta",
   "version": "1.0.0",
   "description": "Insighta Labs+ CLI — Profile Intelligence Platform",
+  "type": "module",
   "main": "dist/index.js",
-
   "bin": {
     "insighta": "./dist/index.js"
   },
-
   "scripts": {
     "dev": "tsx src/index.ts",
     "build": "tsc",
@@ -16,20 +15,21 @@
     "lint:fix": "eslint . --fix",
     "test": "node --experimental-vm-modules node_modules/.bin/jest"
   },
-
-  "keywords": ["cli", "insighta"],
+  "keywords": [
+    "cli",
+    "insighta"
+  ],
   "author": "",
   "license": "ISC",
-
   "dependencies": {
     "axios": "^1.15.2",
     "chalk": "^5.3.0",
     "cli-table3": "^0.6.3",
     "commander": "^12.0.0",
+    "dotenv": "^17.4.2",
     "open": "^10.1.0",
     "ora": "^8.0.1"
   },
-
   "devDependencies": {
     "@eslint/js": "^9.0.0",
     "@types/jest": "^29.5.0",
